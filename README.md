@@ -1,8 +1,10 @@
-# Clustering Lab：从直觉到 V5（零调参 2D/3D 无监督聚类实验）
+# Clustering Lab：从直觉到 V6 自适应谱聚类 & 深度视觉 CNN v3
 
-从“画个小圆慢慢扩、两两距离平方 ÷ 点数”这一条最朴素的直觉出发，通过**发现短板 → 提炼哲学公理 → 翻译成数学 → 真图验证与单元测试**，一步步迭代出零逐题调参、尺度不变、同时支持二维与三维的 **V5 统一聚类引擎**（`algo_v5_final.py`）。
+从“画个小圆慢慢扩、两两距离平方 ÷ 点数”这一条最朴素的直觉出发，一路迭代出两条互补路线：
+- **纯几何路线（V0 → V6）**：184 行单管线 **V6 自适应谱聚类**（`algo_v6_spectral.py`），零训练、2D/3D/高维通用、严格旋转与缩放不变；
+- **深度视觉路线（Visual CNN v3）**：76.9 万参数 / 2.96 MB 的 **U-Net + 瓶颈自注意力 + GPU Mean-Shift**（`algo_cnn_visual.py`），专精 2D 复杂形状，直接攻克纯几何拒识的稀疏双螺旋。
 
-![V5 最终版 8 大 2D 基准实测图](outputs/fig20_v5_5step_pipeline_visual.png)
+![V6 单管线谱聚类 vs CNN v3 瘦身 GPU 版综合对比](outputs/fig24_v6_vs_cnn_v3_comprehensive.png)
 
 ## 演进路线（V0 → V5）
 
@@ -14,6 +16,8 @@
 | **V3** | `algo_v3_suite.py` | **方向感 + 多视角**：加入局部最小二乘切线距离（2D/3D 通用）与核密度峰顶视角，3D 双环/双螺旋（`N=1000`）直达 `ARI = 1.000` |
 | **V4** | `algo_v4_unified.py` | **统一自动选视角**：自适应 $k(N)\approx0.9\sqrt{N}$、批量矩阵特征值切线、可变带宽连续 Mean-Shift、透明 3 行无监督裁判 |
 | **V5** | `algo_v5_final.py` | **精度与速度终极打磨**：OpenBLAS `float32` SNN 加速 + 按需执行（提速 14~20×）、共线断带缝合 + 稳健截尾直线归位（`anisotropic` `0.985`）、峰顶引导公平边界（`overlap` `0.837`） |
+| **V6** | `algo_v6_spectral.py` | **化繁为简单管线**：从 443 行精简到 **184 行（-58%）**，统一为自适应谱聚类 + `O(1/N)` 相对特征间隙选 `K` + 白化坐标系 Hopkins 诚实拒识（严格旋转+缩放不变）；10 种子 9 题均值 `0.564 → 0.729`（8 题无螺旋 **`0.820`**） |
+| **CNN v3** | `algo_cnn_visual.py` | **视觉深度学习路线**：零泄漏在线生成 2D 五通道热力图，瘦身 U-Net（`769K` 参数 / `2.96 MB`）+ 瓶颈全局自注意力 + GPU Mean-Shift 解码（`N=1000` 仅 `29–32 ms`）；10 种子 9 题均值 **`0.862`**（`spirals 0.972`、`moons 1.000`） |
 
 ![V4 到 V5 优化三连跳](outputs/fig19_v5_breakthroughs_before_after.png)
 
@@ -45,6 +49,25 @@
 | `2D blobs / moons / circles (1000)` | 互认连通 | 4 / 2 / 2 | **1.000** | ~205 |
 | `3D blobs / rings / helix (1000)` | 互认连通 | 4 / 2 / 2 | **1.000** | ~200–233 |
 
+## V6 vs Visual CNN v3 综合性能对比（10 组新种子 `100..109` · `N=100`）
+
+| 指标 | V5（旧） | **V6（纯几何）** | **Visual CNN v3（视觉）** |
+| :--- | ---: | ---: | ---: |
+| 代码 / 模型体积 | `443` 行 | **`184` 行 (-58%)** | **`769K` 参数 / `2.96 MB`** |
+| **10 种子均值（9 题含螺旋）** | `0.564` | **`0.729` (+0.165)** | **`0.862`** |
+| **10 种子均值（8 题无螺旋）** | `0.635` | **`0.820` (+0.185)** | **`0.849`** |
+| `uniform` 诚实拒识 | `100%` | **`100%`** | **`100%`** |
+| `overlap`（10 种子 / `seed=42`） | `0.264 / 0.837` | **`0.561 / 0.724`** | `0.375 / 0.618` |
+| `anisotropic`（10 种子 / `seed=42`） | `0.076 / 0.985` | **`0.793 / 0.969`** | **`0.959 / 1.000`** |
+| `spirals`（10 种子 / `seed=42`） | `0.000 / 拒识` | `0.001 / 拒识` | **`0.972 / 0.921`** |
+| `moons`（10 种子） | `0.720` | **`0.810`** | **`1.000 ± 0.00`** |
+| `N=1000` 2D 推理耗时 | `183–200 ms` | `583–641 ms` (CPU) | **`29–32 ms` (GPU)** |
+| 适用维度 | **2D / 3D / 高维** | **2D / 3D / 高维** | 专精 **2D** |
+
+![深度视觉 CNN 内部透视](outputs/fig21_cnn_feature_maps.png)
+
+![CNN v3 在全部 10 道 2D 基准上的实测结果](outputs/fig22_cnn_all_10_benchmarks.png)
+
 ![V3 局部切线版三维点云效果](outputs/fig15_v3_3d_showcase.png)
 
 ![V0 到 V3 全景成绩单](outputs/fig16_v0_to_v3_scoreboard.png)
@@ -57,11 +80,13 @@ python -m venv .venv
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 
-# 运行全部 32 个单元测试
+# 运行全部 39 个单元测试
 python -m unittest discover -p "test_*.py" -v
 
-# 重新生成 V5 对比图与实测数据
+# 重新生成 V5 / CNN v3 / V6 综合对比图
 python visualize_v5_final.py
+python visualize_cnn_vs_v5.py
+python visualize_v6_vs_cnn_v3.py
 ```
 
 ## 为什么做这个设计？
